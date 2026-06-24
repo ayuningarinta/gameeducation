@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Katak Interaktif - IPAS Kelas 5 SD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Comic Neue', cursive, sans-serif;
+            overflow: hidden; /* Prevent scrolling, act like app */
+            touch-action: none; /* Prevent pinch zoom etc */
+            background-color: #87CEEB; /* Default sky blue */
+            transition: background-color 1s ease;
+        }
+
+        /* --- Animations --- */
+        @keyframes jumpUp {
+            0% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-120px) scale(1.1); }
+            100% { transform: translateY(-100px) scale(1); } /* Lands higher */
+        }
+
+        @keyframes fallDown {
+            0% { transform: translateY(0) rotate(0deg); }
+            100% { transform: translateY(200px) rotate(180deg) scale(0.5); opacity: 0; }
+        }
+
+        @keyframes slideDown {
+            0% { transform: translateY(-100px); }
+            100% { transform: translateY(0); }
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        @keyframes rippleAnim {
+            0% { transform: scale(0.5) scaleY(0.3); opacity: 0.8; }
+            100% { transform: scale(3) scaleY(1); opacity: 0; }
+        }
+
+        @keyframes floatHeart {
+            0% { transform: translateY(0) scale(0.5); opacity: 1; }
+            100% { transform: translateY(-100px) scale(1.5); opacity: 0; }
+        }
+
+        @keyframes rainFall {
+            0% { transform: translateY(-20px); opacity: 1; }
+            100% { transform: translateY(100vh); opacity: 0; }
+        }
+
+        /* --- Classes for JS injection --- */
+        .anim-jump { animation: jumpUp 0.8s forwards ease-in-out; }
+        .anim-fall { animation: fallDown 1s forwards ease-in; }
+        .anim-slide-down { animation: slideDown 0.8s forwards ease-in-out; }
+        .anim-float { animation: float 3s infinite ease-in-out; }
+        
+        .weather-rainy { background-color: #64748b !important; } /* Slate 500 */
+        
+        .rain-drop {
+            position: absolute;
+            width: 2px;
+            height: 15px;
+            background: rgba(255, 255, 255, 0.6);
+            animation: rainFall linear infinite;
+        }
+
+        .heart-particle {
+            position: absolute;
+            font-size: 24px;
+            pointer-events: none;
+            animation: floatHeart 1.5s forwards ease-out;
+        }
+
+        .ripple-effect {
+            position: absolute;
+            bottom: 10%;
+            left: 50%;
+            width: 100px;
+            height: 100px;
+            margin-left: -50px;
+            border: 4px solid #fff;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: rippleAnim 1s forwards ease-out;
+            opacity: 0;
+        }
+
+        /* Custom Scrollbar for options */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Split screen borders */
+        .player-col:not(:last-child) {
+            border-right: 4px dashed rgba(255,255,255,0.5);
+        }
+
+        /* Responsive overrides */
+        @media (max-width: 768px) and (orientation: portrait) {
+            .game-grid { flex-direction: column !important; }
+            .player-col:not(:last-child) { border-right: none; border-bottom: 4px dashed rgba(255,255,255,0.5); }
+            .options-container { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 h-screen w-screen relative">
+
+    <div id="app" class="h-full w-full flex flex-col"></div>
+
+    <script>
+        // --- DATA SOAL ---
+        const soalData = [
+            {
+                q: "Semua makhluk hidup dan benda tak hidup yang saling berinteraksi disebut ....",
+                options: ["Populasi", "Komunitas", "Ekosistem", "Habitat"],
+                answer: 2,
+                msg: "Hebat! Katakmu menemukan ekosistem yang sehat."
+            },
+            {
+                q: "Dalam rantai makanan: Rumput → Kelinci → Ular → Elang. Kelinci berperan sebagai ....",
+                options: ["Produsen", "Konsumen I", "Konsumen II", "Pengurai"],
+                answer: 1,
+                msg: "Lompatan super!"
+            },
+            {
+                q: "Sumber energi utama bagi kehidupan di bumi adalah ....",
+                options: ["Air", "Angin", "Matahari", "Tanah"],
+                answer: 2,
+                msg: "Benar! Matahari menyinari kita."
+            },
+            {
+                q: "Makhluk hidup yang dapat membuat makanan sendiri disebut ....",
+                options: ["Konsumen", "Pengurai", "Produsen", "Predator"],
+                answer: 2,
+                msg: "Tepat sekali!"
+            },
+            {
+                q: "Upaya menjaga lingkungan adalah ....",
+                options: ["Membuang sampah ke sungai", "Menebang pohon sembarangan", "Membakar sampah plastik", "Menanam pohon"],
+                answer: 3,
+                msg: "Bagus! Mari lestarikan alam."
+            },
+            {
+                q: "Hewan yang memakan tumbuhan disebut ....",
+                options: ["Karnivora", "Herbivora", "Omnivora", "Predator"],
+                answer: 1,
+                msg: "Jawaban yang cerdas!"
+            },
+            {
+                q: "Air hujan yang turun ke bumi merupakan bagian dari ....",
+                options: ["Daur hidup", "Daur air", "Daur makanan", "Daur energi"],
+                answer: 1,
+                msg: "Benar! Daur air sangat penting."
+            },
+            {
+                q: "Jika jumlah ular berkurang dalam rantai makanan (Rumput → Kelinci → Ular → Elang), kemungkinan terjadi ....",
+                options: ["Kelinci bertambah", "Kelinci berkurang", "Rumput habis", "Elang bertambah"],
+                answer: 0,
+                msg: "Analisa yang hebat!"
+            },
+            {
+                q: "Penyebab pemanasan global adalah ....",
+                options: ["Menanam pohon", "Menghemat listrik", "Emisi kendaraan bermotor", "Mendaur ulang sampah"],
+                answer: 2,
+                msg: "Tepat! Kita harus kurangi polusi."
+            },
+            {
+                q: "Organisme yang bertugas menguraikan sisa makhluk hidup adalah ....",
+                options: ["Produsen", "Konsumen", "Predator", "Pengurai"],
+                answer: 3,
+                msg: "Luar biasa! Kamu menyelesaikan perjalanan."
+            }
+        ];
+
+        // --- STATE MANAJEMEN ---
+        let gameState = 'menu'; // menu, playing
+        let numPlayers = 1;
+        let players = [];
+        let isAudioOn = true;
+
+        // --- AUDIO SYNTHESIZER (Tanpa file eksternal) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration, vol=0.1) {
+            if (!isAudioOn || audioCtx.state === 'suspended') return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playJumpSound() {
+            playTone(400, 'sine', 0.1, 0.1);
+            setTimeout(() => playTone(600, 'sine', 0.15, 0.1), 100);
+        }
+
+        function playSplashSound() {
+            playTone(150, 'square', 0.3, 0.2);
+            for(let i=0; i<5; i++) {
+                setTimeout(() => playTone(Math.random()*200 + 100, 'sawtooth', 0.1, 0.05), i*50);
+            }
+        }
+
+        function playWinSound() {
+            [440, 554, 659, 880].forEach((freq, i) => {
+                setTimeout(() => playTone(freq, 'sine', 0.2, 0.1), i * 150);
+            });
+        }
+
+        // --- SVG ASSETS GENERATOR ---
+        const getFrogSVG = (state, color) => `
+            <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+                <!-- Kaki Belakang -->
+                <path d="M 20 70 Q 0 90 10 95 Q 25 90 30 75" fill="${color}" stroke="#166534" stroke-width="2"/>
+                <path d="M 80 70 Q 100 90 90 95 Q 75 90 70 75" fill="${color}" stroke="#166534" stroke-width="2"/>
+                <!-- Badan -->
+                <ellipse cx="50" cy="65" rx="35" ry="25" fill="${color}" stroke="#166534" stroke-width="2"/>
+                <!-- Perut -->
+                <ellipse cx="50" cy="70" rx="20" ry="15" fill="#bef264"/>
+                <!-- Kepala -->
+                <ellipse cx="50" cy="45" rx="30" ry="20" fill="${color}" stroke="#166534" stroke-width="2"/>
+                <!-- Mata Kiri -->
+                <circle cx="35" cy="30" r="12" fill="${color}" stroke="#166534" stroke-width="2"/>
+                <circle cx="35" cy="30" r="8" fill="white"/>
+                <circle cx="35" cy="${state === 'sad' ? 32 : 30}" r="4" fill="black"/>
+                <!-- Mata Kanan -->
+                <circle cx="65" cy="30" r="12" fill="${color}" stroke="#166534" stroke-width="2"/>
+                <circle cx="65" cy="30" r="8" fill="white"/>
+                <circle cx="65" cy="${state === 'sad' ? 32 : 30}" r="4" fill="black"/>
+                <!-- Mulut -->
+                ${state === 'idle' ? '<path d="M 40 50 Q 50 55 60 50" stroke="#166534" fill="transparent" stroke-width="2" stroke-linecap="round"/>' : ''}
+                ${state === 'happy' ? '<path d="M 35 48 Q 50 60 65 48" stroke="#166534" fill="#fca5a5" stroke-width="2" stroke-linecap="round"/>' : ''}
+                ${state === 'sad' ? '<path d="M 40 55 Q 50 48 60 55" stroke="#166534" fill="transparent" stroke-width="2" stroke-linecap="round"/>' : ''}
+                <!-- Blush -->
+                ${state === 'happy' ? '<ellipse cx="30" cy="45" rx="4" ry="2" fill="#fca5a5" opacity="0.6"/><ellipse cx="70" cy="45" rx="4" ry="2" fill="#fca5a5" opacity="0.6"/>' : ''}
+            </svg>
+        `;
+
+        const getLeafSVG = () => `
+            <svg viewBox="0 0 100 40" class="w-full h-full drop-shadow-md">
+                <ellipse cx="50" cy="20" rx="48" ry="18" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+                <path d="M 10 20 Q 50 20 90 20" stroke="#14532d" fill="transparent" stroke-width="2" opacity="0.5"/>
+                <path d="M 50 20 L 40 10 M 50 20 L 60 10 M 30 20 L 25 12 M 70 20 L 75 12" stroke="#14532d" fill="transparent" stroke-width="1.5" opacity="0.5"/>
+            </svg>
+        `;
+
+        // --- CORE LOGIC ---
+
+        function initApp() {
+            render();
+            // Resume audio context on first interaction (browser policy)
+            document.body.addEventListener('click', () => {
+                if(audioCtx.state === 'suspended') audioCtx.resume();
+            }, { once: true });
+        }
+
+        function startGame(mode) {
+            numPlayers = mode;
+            const colors = ['#4ade80', '#60a5fa', '#f472b6']; // Green, Blue, Pink
+            
+            players = Array.from({length: mode}, (_, i) => ({
+                id: i + 1,
+                color: colors[i],
+                score: 0,
+                level: 0, // index soal
+                state: 'idle', // idle, animating, finished
+                frogExp: 'idle', // idle, happy, sad
+                weather: 'sunny', // sunny, rainy
+                message: ''
+            }));
+            
+            gameState = 'playing';
+            render();
+        }
+
+        function toggleAudio() {
+            isAudioOn = !isAudioOn;
+            render();
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log(`Error attempting to enable fullscreen: ${err.message}`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function handleAnswer(playerId, selectedIndex) {
+            const p = players[playerId - 1];
+            if (p.state !== 'idle' || p.level >= soalData.length) return;
+
+            p.state = 'animating';
+            const q = soalData[p.level];
+            const isCorrect = selectedIndex === q.answer;
+
+            const playerContainer = document.getElementById(`player-area-${playerId}`);
+            const frogElem = document.getElementById(`frog-${playerId}`);
+            const worldElem = document.getElementById(`world-${playerId}`);
+            const msgElem = document.getElementById(`msg-${playerId}`);
+
+            if (isCorrect) {
+                p.frogExp = 'happy';
+                p.score += 10;
+                p.message = q.msg;
+                playJumpSound();
+                
+                // Animation correct
+                frogElem.classList.add('anim-jump');
+                createHearts(playerContainer);
+
+                setTimeout(() => {
+                    // Shift world down visually
+                    worldElem.classList.add('anim-slide-down');
+                    setTimeout(() => {
+                        frogElem.classList.remove('anim-jump');
+                        worldElem.classList.remove('anim-slide-down');
+                        p.level++;
+                        if(p.level >= soalData.length) {
+                            p.state = 'finished';
+                            playWinSound();
+                        } else {
+                            p.state = 'idle';
+                            p.frogExp = 'idle';
+                        }
+                        p.message = '';
+                        render();
+                    }, 800);
+                }, 400);
+
+            } else {
+                p.frogExp = 'sad';
+                p.weather = 'rainy';
+                p.message = "Yah, jawaban salah. Coba lagi!";
+                playSplashSound();
+
+                // Animation wrong
+                frogElem.classList.add('anim-fall');
+                createRipple(playerContainer);
+                createRain(playerContainer);
+
+                setTimeout(() => {
+                    frogElem.classList.remove('anim-fall');
+                    removeRain(playerContainer);
+                    
+                    // Lanjut ke soal berikutnya meskipun salah
+                    p.level++;
+                    if(p.level >= soalData.length) {
+                        p.state = 'finished';
+                    } else {
+                        p.state = 'idle';
+                        p.frogExp = 'idle';
+                        p.weather = 'sunny';
+                    }
+                    p.message = '';
+                    render();
+                }, 2000);
+            }
+            
+            renderPartialPlayer(playerId); // Update UI immediately for expression/weather
+        }
+
+        // --- VISUAL EFFECTS ---
+        function createHearts(container) {
+            for(let i=0; i<5; i++) {
+                const heart = document.createElement('div');
+                heart.innerHTML = '❤️';
+                heart.className = 'heart-particle';
+                heart.style.left = `calc(50% + ${Math.random()*40-20}px)`;
+                heart.style.bottom = `30%`;
+                heart.style.animationDelay = `${Math.random()*0.2}s`;
+                container.appendChild(heart);
+                setTimeout(() => heart.remove(), 1500);
+            }
+        }
+
+        function createRipple(container) {
+            const ripple = document.createElement('div');
+            ripple.className = 'ripple-effect';
+            container.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 1000);
+        }
+
+        function createRain(container) {
+            const rainContainer = document.createElement('div');
+            rainContainer.id = 'rain-container-' + container.id;
+            rainContainer.className = 'absolute inset-0 pointer-events-none overflow-hidden';
+            for(let i=0; i<30; i++) {
+                const drop = document.createElement('div');
+                drop.className = 'rain-drop';
+                drop.style.left = `${Math.random() * 100}%`;
+                drop.style.animationDuration = `${Math.random() * 0.5 + 0.5}s`;
+                drop.style.animationDelay = `${Math.random() * 0.5}s`;
+                rainContainer.appendChild(drop);
+            }
+            container.appendChild(rainContainer);
+        }
+
+        function removeRain(container) {
+            const rain = document.getElementById('rain-container-' + container.id);
+            if(rain) rain.remove();
+        }
+
+
+        // --- RENDERING VIEWS ---
+
+        function render() {
+            const app = document.getElementById('app');
+            if (gameState === 'menu') {
+                app.innerHTML = renderMenu();
+            } else if (gameState === 'playing') {
+                app.innerHTML = renderGame();
+            }
+        }
+
+        function renderPartialPlayer(playerId) {
+            // Update specific player DOM elements without full re-render to preserve animations
+            const p = players[playerId - 1];
+            const frogContainer = document.getElementById(`frog-svg-${playerId}`);
+            if(frogContainer) frogContainer.innerHTML = getFrogSVG(p.frogExp, p.color);
+            
+            const area = document.getElementById(`player-area-${playerId}`);
+            if(area) {
+                if(p.weather === 'rainy') area.classList.add('weather-rainy');
+                else area.classList.remove('weather-rainy');
+            }
+
+            const msgEl = document.getElementById(`msg-${playerId}`);
+            if(msgEl) {
+                msgEl.innerText = p.message;
+                msgEl.className = `text-center font-bold h-6 ${p.frogExp === 'happy' ? 'text-green-600' : 'text-red-500'}`;
+            }
+        }
+
+        function renderHeader() {
+            return `
+                <div class="bg-white/80 backdrop-blur p-2 shadow-md flex justify-between items-center z-50 absolute top-0 w-full">
+                    <button onclick="gameState='menu'; render();" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-1 rounded-full font-bold shadow transition">🏠 Home</button>
+                    <div class="text-sm font-bold text-slate-600 hidden md:block">Game Katak Interaktif - By Ayuning Arinta</div>
+                    <div class="flex gap-2">
+                        <button onclick="toggleAudio()" class="bg-yellow-400 hover:bg-yellow-500 text-slate-800 p-2 rounded-full font-bold shadow transition w-10 h-10 flex items-center justify-center">
+                            ${isAudioOn ? '🔊' : '🔇'}
+                        </button>
+                        <button onclick="toggleFullScreen()" class="bg-purple-500 hover:bg-purple-600 text-white p-2 rounded-full font-bold shadow transition w-10 h-10 flex items-center justify-center">
+                            ⛶
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMenu() {
+            return `
+                <div class="flex-1 flex flex-col items-center justify-center bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiPgo8cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjODdDRUVCIi8+CjxjaXJjbGUgY3g9IjEwJSIgY3k9IjIwJSIgcj0iNTAlIiBmaWxsPSIjYmFlNnZkIiBvcGFjaXR5PSIwLjMiIGZpbHRlcj0iYmx1cig1MHB4KSIvPgo8Y2lyY2xlIGN4PSI5MCUiIGN5PSI4MCUiIHI9IjUwJSIgZmlsbD0iI2YwZmRmNCIgb3BhY2l0eT0iMC4zIiBmaWx0ZXI9ImJsdXIoNTBweCkiLz4KPC9zdmc+')] bg-cover relative">
+                    ${renderHeader()}
+                    
+                    <div class="bg-white/90 p-8 rounded-3xl shadow-2xl text-center max-w-lg mx-4 border-4 border-green-400 z-10 mt-12">
+                        <div class="w-32 h-32 mx-auto mb-4 anim-float">
+                            ${getFrogSVG('happy', '#4ade80')}
+                        </div>
+                        <h1 class="text-3xl md:text-4xl font-bold text-green-700 mb-2 drop-shadow-sm">Game Katak Interaktif</h1>
+                        <h2 class="text-xl text-blue-600 font-bold mb-6">Ekosistem & Lingkungan</h2>
+                        
+                        <p class="mb-6 text-slate-600 font-semibold bg-blue-50 p-3 rounded-xl">Bantu katak melompat ke seberang dengan menjawab pertanyaan IPAS Kelas 5!</p>
+                        
+                        <div class="flex flex-col gap-3">
+                            <button onclick="startGame(1)" class="bg-green-500 hover:bg-green-600 text-white text-xl font-bold py-3 px-6 rounded-2xl shadow-[0_4px_0_#166534] active:shadow-[0_0px_0_#166534] active:translate-y-1 transition transform">
+                                🐸 Solo Mode (1 Pemain)
+                            </button>
+                            <button onclick="startGame(2)" class="bg-blue-500 hover:bg-blue-600 text-white text-xl font-bold py-3 px-6 rounded-2xl shadow-[0_4px_0_#1e3a8a] active:shadow-[0_0px_0_#1e3a8a] active:translate-y-1 transition transform">
+                                🐸🐸 Duel Mode (2 Pemain)
+                            </button>
+                            <button onclick="startGame(3)" class="bg-purple-500 hover:bg-purple-600 text-white text-xl font-bold py-3 px-6 rounded-2xl shadow-[0_4px_0_#581c87] active:shadow-[0_0px_0_#581c87] active:translate-y-1 transition transform">
+                                🐸🐸🐸 Triple Mode (3 Pemain)
+                            </button>
+                        </div>
+                        
+                        <p class="mt-6 text-sm text-slate-400">Created by Ayuning Arinta</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderGame() {
+            let gridClass = 'grid-cols-1';
+            if(numPlayers === 2) gridClass = 'grid-cols-2';
+            if(numPlayers === 3) gridClass = 'grid-cols-3';
+
+            const playersHTML = players.map(p => renderPlayerColumn(p)).join('');
+
+            return `
+                ${renderHeader()}
+                <div class="flex-1 flex flex-row game-grid pt-14 h-full w-full bg-sky-200">
+                    ${playersHTML}
+                </div>
+            `;
+        }
+
+        function renderPlayerColumn(p) {
+            const isFinished = p.state === 'finished';
+            const q = isFinished ? null : soalData[p.level];
+            const progress = (p.level / soalData.length) * 100;
+
+            let contentHTML = '';
+
+            if (isFinished) {
+                contentHTML = `
+                    <div class="flex flex-col items-center justify-center h-full text-center p-4 bg-white/50 backdrop-blur rounded-2xl m-4 shadow-xl border-4 border-yellow-400">
+                        <div class="w-40 h-40 mb-4 anim-jump">${getFrogSVG('happy', p.color)}</div>
+                        <h2 class="text-3xl font-bold text-yellow-500 mb-2">🏆 SELAMAT!</h2>
+                        <p class="text-xl text-green-700 font-bold mb-4">Katak berhasil mencapai kolam kehidupan!</p>
+                        <div class="bg-blue-100 p-4 rounded-xl w-full">
+                            <p class="text-2xl font-bold text-blue-800">Skor Akhir: ${p.score}</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                contentHTML = `
+                    <!-- Game World View (Top 60%) -->
+                    <div id="player-area-${p.id}" class="flex-1 relative overflow-hidden flex flex-col justify-end items-center pb-4 transition-colors duration-500">
+                        
+                        <!-- Background Scenery elements -->
+                        <div class="absolute bottom-0 w-full h-1/4 bg-blue-400/50 backdrop-blur-[2px]"></div> <!-- Water -->
+                        
+                        <!-- World Container (moves down when jumping) -->
+                        <div id="world-${p.id}" class="absolute w-full h-full flex flex-col justify-end items-center pb-[10%]">
+                            
+                            <!-- Next Leaf (Target) -->
+                            <div class="w-24 h-10 absolute bottom-[45%] opacity-70">
+                                ${getLeafSVG()}
+                                <div class="absolute -top-6 w-full text-center text-xs font-bold text-white bg-black/30 rounded-full">Level ${p.level + 2 > soalData.length ? 'Finish' : p.level + 2}</div>
+                            </div>
+                            
+                            <!-- Current Leaf -->
+                            <div class="w-32 h-12 absolute bottom-[15%] z-10 anim-float">
+                                ${getLeafSVG()}
+                            </div>
+                        </div>
+
+                        <!-- Frog Character -->
+                        <div id="frog-${p.id}" class="w-24 h-24 absolute bottom-[18%] z-20 transition-transform">
+                            <div id="frog-svg-${p.id}" class="w-full h-full">
+                                ${getFrogSVG(p.frogExp, p.color)}
+                            </div>
+                        </div>
+                        
+                        <!-- Message Overlay -->
+                        <div id="msg-${p.id}" class="absolute top-4 w-full text-center font-bold h-6 px-2 drop-shadow-md z-30"></div>
+                    </div>
+
+                    <!-- Question UI (Bottom 40%) -->
+                    <div class="h-[45%] bg-white rounded-t-3xl shadow-[0_-10px_20px_rgba(0,0,0,0.1)] p-3 md:p-5 flex flex-col z-40 border-t-4" style="border-color: ${p.color}">
+                        <div class="bg-blue-50 rounded-xl p-3 mb-3 border border-blue-100 flex-1 overflow-y-auto">
+                            <p class="text-sm md:text-base font-bold text-slate-800 leading-tight">${q.q}</p>
+                        </div>
+                        
+                        <div class="options-container grid grid-cols-1 md:grid-cols-2 gap-2 mt-auto">
+                            ${q.options.map((opt, idx) => `
+                                <button 
+                                    onclick="handleAnswer(${p.id}, ${idx})"
+                                    ${p.state !== 'idle' ? 'disabled' : ''}
+                                    class="bg-slate-100 hover:bg-blue-100 text-slate-700 font-semibold py-2 px-3 rounded-lg border-2 border-slate-200 hover:border-blue-400 transition-all text-sm md:text-base text-left flex items-center shadow-sm active:translate-y-1 ${p.state !== 'idle' ? 'opacity-50 cursor-not-allowed' : ''}">
+                                    <span class="bg-white text-blue-600 rounded w-6 h-6 flex items-center justify-center font-bold mr-2 border border-blue-200 shrink-0">${['A','B','C','D'][idx]}</span>
+                                    <span class="line-clamp-2">${opt}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="player-col flex-1 flex flex-col h-full relative" style="flex-basis: 0;">
+                    <!-- Player Header Info -->
+                    <div class="absolute top-2 left-2 right-2 flex justify-between items-center z-40 bg-white/80 rounded-full px-4 py-1 shadow-sm border-2" style="border-color: ${p.color}">
+                        <div class="flex items-center gap-2">
+                            <div class="w-4 h-4 rounded-full" style="background-color: ${p.color}"></div>
+                            <span class="font-bold text-slate-700 text-sm md:text-base">P${p.id}</span>
+                        </div>
+                        <div class="font-bold text-blue-600 text-sm md:text-base">Lv. ${Math.min(p.level + 1, soalData.length)}/10</div>
+                        <div class="font-bold text-yellow-500 bg-yellow-50 px-2 rounded-full text-sm md:text-base border border-yellow-200">⭐ ${p.score}</div>
+                    </div>
+                    
+                    ${contentHTML}
+                </div>
+            `;
+        }
+
+        // --- INIT ---
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
